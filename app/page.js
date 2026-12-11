@@ -192,7 +192,8 @@ export default function Invite() {
 
         <p className="note">
           Demo on Solana&rsquo;s test network. Shagun gold is a demo token, not real gold and not redeemable for gold; the rupee
-          figures are a reference value at the Coingecko gold price
+          figures are a reference value at the{' '}
+          <a href="https://www.coingecko.com/en/coins/pax-gold" target="_blank" rel="noreferrer">Coingecko</a> gold price
           {cfg?.price?.fetchedAt ? `, fetched ${istTime(cfg.price.fetchedAt)} IST.` : '.'}
         </p>
       </section>

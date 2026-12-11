@@ -72,7 +72,8 @@ export default async function Receipt({ params }) {
         <a href="/">Give another gift</a> · <a href="/ledger">the family&rsquo;s ledger →</a>
       </p>
       <p className="note" style={{ textAlign: 'center' }}>
-        Demo on Solana&rsquo;s test network. Shagun gold is a demo token, not real gold. Reference value from the Coingecko gold price.
+        Demo on Solana&rsquo;s test network. Shagun gold is a demo token, not real gold. Reference value from the{' '}
+        <a href="https://www.coingecko.com/en/coins/pax-gold" target="_blank" rel="noreferrer">Coingecko</a> gold price.
       </p>
     </main>
   );

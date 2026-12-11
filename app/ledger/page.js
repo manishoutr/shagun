@@ -69,7 +69,8 @@ export default function Ledger() {
             </p>
             <p className="live">
               <span className="dot" aria-hidden="true" />
-              {data.stale ? 'last known state · devnet is busy right now, this will refresh itself' : 'live'} · price by Coingecko API{data.priceFetchedAt ? `, fetched ${istTime(data.priceFetchedAt)} IST` : ''}
+              {data.stale ? 'last known state · devnet is busy right now, this will refresh itself' : 'live'} · price by{' '}
+              <a href="https://www.coingecko.com/en/coins/pax-gold" target="_blank" rel="noreferrer">Coingecko</a> API{data.priceFetchedAt ? `, fetched ${istTime(data.priceFetchedAt)} IST` : ''}
             </p>
             {data.degraded && (
               <p className="note" style={{ marginTop: 8 }}>
