@@ -90,8 +90,13 @@ cp .env.example .env.local     # add COINGECKO_API_KEY
 # put a funded devnet wallet's secret key in TREASURY_SECRET (devnet SOL is free from a faucet)
 node scripts/setup.mjs         # creates the gold mint, the couple's account and the vault
 # paste the printed .env.setup block into .env.local
-npm run dev
+npm run dev                    # then open http://localhost:3000/?k=shagun-217e8f83
 ```
+
+The invite link needs its access key: `?k=` with `DEMO_KEY`, which defaults to
+`shagun-217e8f83` in `lib/access.js`. Set `DEMO_KEY` in the environment to use your
+own. Without it the page loads but the gift form refuses with a plain message, by
+design.
 
 `scripts/setup.mjs` writes `.env.setup` with the addresses it created (mint, couple
 wallet, couple's gold account) and mints 50 grams of demo gold into a vault.
@@ -112,6 +117,15 @@ See `.env.example`. Everything is server-side:
 | `DEMO_MAX_GRAMS` | Total demo gold the deployment may mint, default 2000 g |
 | `DEMO_GIFTS_PER_IP` | Gifts allowed per IP per hour, default 20 |
 | `TREASURY_RESERVE_SOL` | SOL the treasury will not spend on topping up the demo wallet, default 0.004 |
+
+## Why this needs a chain
+
+A UPI transfer and a spreadsheet would move the money. What they cannot do is give
+the family a record they cannot quietly edit: every gift is a transfer on Solana with
+the guest's name in a memo, so the total the family sees is the total the chain holds,
+and any guest can check it on Explorer without trusting the app or the couple. The
+same record settles in seconds, during the reception, instead of after the honeymoon,
+and it belongs to the couple's wallet rather than to a company's database.
 
 ## What the token is, exactly
 
