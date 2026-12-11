@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { WEIGHTS, validateGrams, memoFor, inrFromMemo, cleanName, looksLikeSignature, parseGifts, sumGifts } from '../lib/gift.js';
 import { rateLimit } from '../lib/limits.js';
 import { ledgerFallback } from '../lib/ledger-fallback.js';
+import { giftCountLabel, showEmptyState, rowsLabel } from '../lib/ledger-view.js';
 import { keyOk } from '../lib/access.js';
 
 const COUPLE = 'CoupleOwner111111111111111111111111111111';
@@ -135,4 +136,24 @@ test('a throttled ledger read is never a 502', () => {
   assert.equal(dark.status, 200);
   assert.equal(dark.body.totalGrams, null);
   assert.equal(dark.body.stale, true);
+});
+
+test('a degraded ledger never says "0 gifts" beside a real total', () => {
+  const degraded = { totalGrams: 7.2, gifts: [], giftCount: 0, guests: 0, degraded: true };
+  assert.equal(giftCountLabel(degraded), null);
+  assert.equal(showEmptyState(degraded), false); // no "No gifts yet" under a real total
+  assert.equal(rowsLabel(degraded), '');
+
+  const real = { totalGrams: 7.2, gifts: [{ name: 'a' }, { name: 'b' }], giftCount: 16, degraded: false };
+  assert.equal(giftCountLabel(real), 'from 16 gifts');
+  assert.equal(showEmptyState(real), false);
+  assert.equal(rowsLabel(real), ' · latest 2 of 16');
+
+  const empty = { totalGrams: 0, gifts: [], giftCount: 0, degraded: false };
+  assert.equal(giftCountLabel(empty), null);
+  assert.equal(showEmptyState(empty), true); // the only case that may say "No gifts yet"
+
+  const one = { totalGrams: 0.5, gifts: [{ name: 'a' }], giftCount: 1, degraded: false };
+  assert.equal(giftCountLabel(one), 'from 1 gift');
+  assert.equal(rowsLabel(one), '');
 });

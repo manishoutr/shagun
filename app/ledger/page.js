@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { giftCountLabel, showEmptyState, rowsLabel } from '../../lib/ledger-view.js';
 
 const rupees = (n) => '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n || 0));
 const istTime = (iso) =>
@@ -60,7 +61,10 @@ export default function Ledger() {
         {data && (
           <>
             <p className="headline">
-              {grams.toFixed(3)}g<small>from {data.guests} {data.guests === 1 ? 'gift' : 'gifts'}</small>
+              {grams.toFixed(3)}g
+              {giftCountLabel(data)
+                ? <small>{giftCountLabel(data)}</small>
+                : <small>in the couple&rsquo;s gold</small>}
             </p>
             <p className="worth">
               {perGram === null
@@ -74,7 +78,8 @@ export default function Ledger() {
             </p>
             {data.degraded && (
               <p className="note" style={{ marginTop: 8 }}>
-                The chain is slow to answer this second, so the totals below may be a moment behind.
+                The chain is slow to answer this second. The total above is read straight from the
+                couple&rsquo;s gold account; the gift list will be back on the next refresh.
               </p>
             )}
             <p className="wallet-line">
@@ -85,14 +90,15 @@ export default function Ledger() {
       </section>
 
       <section className="card">
-        <p className="eyebrow">
-          Who gave what{data && data.giftCount > data.gifts.length
-            ? ` · latest ${data.gifts.length} of ${data.giftCount}`
-            : ''}
-        </p>
+        <p className="eyebrow">Who gave what{rowsLabel(data)}</p>
         {!data && !error && <div className="skeleton sk-line" style={{ width: '80%' }} />}
-        {data && data.gifts.length === 0 && (
+        {showEmptyState(data) && (
           <p className="note" style={{ margin: 0 }}>No gifts yet. Be the first.</p>
+        )}
+        {data && data.degraded && (
+          <p className="note" style={{ margin: 0 }}>
+            The gift list is not loading this second. Nothing above is wrong; it is just quiet.
+          </p>
         )}
         <ul className="gifts">
           {(data?.gifts || []).map((g) => (

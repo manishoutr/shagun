@@ -50,7 +50,10 @@ export async function GET() {
   const priceBits = { perGramInr: price?.perGramInr ?? null, priceFetchedAt: price?.fetchedAt ?? null };
 
   try {
-    const [totalGrams, read] = await withDeadline(Promise.all([coupleGrams(), readLedger()]), 14000);
+    // A warm instance can afford to wait for a full read; a cold one has nothing to
+    // show in the meantime, so it degrades to the balance sooner.
+    const budget = lastGood ? 14000 : 5000;
+    const [totalGrams, read] = await withDeadline(Promise.all([coupleGrams(), readLedger()]), budget);
     const body = {
       totalGrams,
       gifts: read.gifts,
@@ -71,7 +74,7 @@ export async function GET() {
     // good read, or with the balance alone if this instance has none.
     let totalGrams = null;
     try {
-      totalGrams = await withDeadline(coupleGrams(), 4000);
+      totalGrams = await withDeadline(coupleGrams(), 2500);
     } catch (e2) { /* nothing readable right now */ }
     const { status, body } = ledgerFallback({
       lastGood,

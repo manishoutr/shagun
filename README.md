@@ -10,8 +10,6 @@ The demo link carries its access key (`?k=`). Open the bare domain and the app t
 you the link is missing its key, which keeps crawlers and drive-by traffic out of a
 shared test wallet.
 
-![Invitation](docs/invite.png)
-
 ## The problem
 
 Indian weddings still run on a notebook at the entrance: someone writes down who
