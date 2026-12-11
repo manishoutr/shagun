@@ -121,6 +121,31 @@ hard to try:
 - **Optional access key.** Set `DEMO_KEY` and the invite link must carry `?k=...`.
   The page passes it through automatically; a bare domain gets a plain message.
 
+## Reading the chain when the public RPC throttles
+
+The free devnet endpoint returns 429 under a burst of reloads, so every chain read
+goes through `lib/rpc.js`: retries with exponential backoff and jitter on 429 and
+5xx, rotation across the configured endpoint plus public fallbacks, and a cooldown
+on a host that just failed. The ledger also keeps its last good read and serves it
+with a quiet note rather than an error page. None of this changes what the chain
+does; it is read resilience only.
+
+## Tests
+
+```bash
+npm test            # offline, no network, four tests
+npm run test:devnet # real devnet, four tests, skipped unless RUN_DEVNET=1
+```
+
+Offline: an invalid amount is refused, the ledger reconciles against mocked
+transaction shapes, the memo carries name and grams, and a wrong or missing access
+key is refused when `DEMO_KEY` is set.
+
+Devnet: a gift transfer succeeds, a failing transfer leaves no half gift, double
+funding adds nothing, and the ledger reconciles against the real chain. The last
+one can fail on a 429 from the public endpoint; that is the network, not the
+logic, and it is why the app now retries and rotates endpoints.
+
 ## What is demo-only
 
 This is a devnet build, deliberately:
