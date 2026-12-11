@@ -4,6 +4,8 @@ Gold-denominated wedding gifts, on Solana, priced by Coingecko.
 
 Built for the **Long Tail: Consumer Apps with Coingecko Data** track (Superteam x Coingecko x Solana).
 
+**Live:** https://shagun-one-gamma.vercel.app · **Demo note:** this runs on the Solana devnet test network with test gold, no real money.
+
 ![Invitation](docs/invite.png)
 
 ## The problem
