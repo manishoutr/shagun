@@ -101,7 +101,7 @@ export default function Invite() {
     send();
   }
 
-  const perGram = cfg?.price?.perGramInr || 0;
+  const perGram = cfg?.price?.perGramInr || null;
 
   return (
     <main className="shell">
@@ -143,7 +143,7 @@ export default function Invite() {
                   onClick={() => setPick(g)}
                 >
                   <span className="g">{g}g</span>
-                  <span className="r">{rupees(g * perGram)}</span>
+                  <span className="r">{perGram === null ? '—' : rupees(g * perGram)}</span>
                 </button>
               ))}
             </div>
@@ -176,7 +176,7 @@ export default function Invite() {
             <div className="stats">
               <div>
                 <span className="k">Gold price</span>
-                <span className="v">{perGram ? rupees(perGram) + '/g' : '—'}</span>
+                <span className="v">{perGram === null ? '—' : rupees(perGram) + '/g'}</span>
               </div>
               <div>
                 <span className="k">Demo gold left</span>

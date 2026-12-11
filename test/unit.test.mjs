@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEIGHTS, validateGrams, memoFor, cleanName, looksLikeSignature, parseGifts, sumGifts } from '../lib/gift.js';
 import { rateLimit } from '../lib/limits.js';
+import { ledgerFallback } from '../lib/ledger-fallback.js';
 import { keyOk } from '../lib/access.js';
 
 const COUPLE = 'CoupleOwner111111111111111111111111111111';
@@ -89,4 +90,30 @@ test('the rate limit refuses extra gifts and counts only gift calls', () => {
   assert.equal(refused.ok, false);
   assert.ok(refused.retryAfterMinutes >= 1);
   assert.equal(rateLimit('other-' + Math.random()).ok, true);
+});
+
+test('a throttled ledger read is never a 502', () => {
+  // last good read on this instance: served as stale, still 200
+  const warm = ledgerFallback({
+    lastGood: { totalGrams: 6.1, gifts: [{ name: 'Meera', grams: 0.5 }], giftCount: 12, perGramInr: 10990 },
+    totalGrams: null,
+    couple: 'couple',
+  });
+  assert.equal(warm.status, 200);
+  assert.equal(warm.body.stale, true);
+  assert.equal(warm.body.gifts.length, 1);
+  assert.equal(warm.body.totalGrams, 6.1);
+
+  // cold instance, balance readable: the total still shows
+  const cold = ledgerFallback({ lastGood: null, totalGrams: 6.1, perGramInr: null, couple: 'couple' });
+  assert.equal(cold.status, 200);
+  assert.equal(cold.body.degraded, true);
+  assert.equal(cold.body.totalGrams, 6.1);
+  assert.equal(cold.body.perGramInr, null); // a price outage shows a dash, not zero
+
+  // nothing readable at all: still 200, with a plain state the page can render
+  const dark = ledgerFallback({ lastGood: null, totalGrams: null, couple: 'couple' });
+  assert.equal(dark.status, 200);
+  assert.equal(dark.body.totalGrams, null);
+  assert.equal(dark.body.stale, true);
 });

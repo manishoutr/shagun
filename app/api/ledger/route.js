@@ -2,11 +2,12 @@ import { couple, coupleAta, mint, coupleGrams } from '../../../lib/solana.js';
 import { withConn } from '../../../lib/rpc.js';
 import { goldPrice } from '../../../lib/price.js';
 import { parseGifts } from '../../../lib/gift.js';
+import { ledgerFallback } from '../../../lib/ledger-fallback.js';
 
 export const maxDuration = 60;
 
 const CACHE_MS = 45_000;
-const LISTED = 10; // gifts read in full; the count comes from the signature list
+const LISTED = 10; // gift rows read in full; the count comes from the memos
 let cache = { at: 0, data: null };
 let lastGood = null; // served if a refresh fails, so a busy network never shows an error page
 
@@ -18,13 +19,15 @@ function withDeadline(promise, ms) {
 }
 
 async function readLedger() {
-  // One signature list, then the most recent transfers read one at a time with a
-  // time budget: a throttled endpoint costs us rows, never the whole page.
-  const sigs = await withConn((c) => c.getSignaturesForAddress(coupleAta(), { limit: 25 }), { attempts: 2 });
+  // One signature list carries each transaction's memo, so the number of gifts is
+  // the number of Shagun memos, not the number of signatures on the account (which
+  // includes the account's own creation and any transfer without a memo).
+  const sigs = await withConn((c) => c.getSignaturesForAddress(coupleAta(), { limit: 100 }), { attempts: 2 });
   const good = sigs.filter((s) => !s.err);
+  const giftSigs = good.filter((s) => typeof s.memo === 'string' && s.memo.includes('Shagun'));
   const gifts = [];
   const until = Date.now() + 6000;
-  for (const s of good.slice(0, LISTED)) {
+  for (const s of giftSigs.slice(0, LISTED)) {
     if (Date.now() > until) break;
     try {
       const tx = await withConn((c) => c.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 }), { attempts: 2 });
@@ -33,7 +36,7 @@ async function readLedger() {
       }
     } catch (e) { /* skip this row, keep the page */ }
   }
-  return { gifts, giftCount: good.length };
+  return { gifts, giftCount: giftSigs.length };
 }
 
 export async function GET() {
@@ -43,29 +46,39 @@ export async function GET() {
   // The chain and the price are fetched separately: a price outage must not take
   // the ledger down with it, and a slow chain read must not hang the page.
   const priceP = goldPrice().then((p) => p).catch(() => null);
-  let totalGrams = null;
-  let read = null;
-  try {
-    [totalGrams, read] = await withDeadline(Promise.all([coupleGrams(), readLedger()]), 20000);
-  } catch (e) {
-    if (lastGood) return Response.json({ ...lastGood, stale: true, staleReason: 'the network is busy' });
-    return Response.json({ error: 'Could not reach Solana devnet just now.' }, { status: 502 });
-  }
   const price = await Promise.race([priceP, new Promise((r) => setTimeout(() => r(null), 1500))]);
+  const priceBits = { perGramInr: price?.perGramInr ?? null, priceFetchedAt: price?.fetchedAt ?? null };
 
-  const body = {
-    totalGrams,
-    gifts: read.gifts,
-    giftCount: read.giftCount,
-    guests: read.giftCount,
-    perGramInr: price?.perGramInr ?? null,
-    priceFetchedAt: price?.fetchedAt ?? null,
-    priceUnavailable: !price,
-    couple: couple().toBase58(),
-    fetchedAt: new Date().toISOString(),
-    cached: false,
-  };
-  cache = { at: now, data: body };
-  lastGood = body;
-  return Response.json(body);
+  try {
+    const [totalGrams, read] = await withDeadline(Promise.all([coupleGrams(), readLedger()]), 14000);
+    const body = {
+      totalGrams,
+      gifts: read.gifts,
+      giftCount: read.giftCount,
+      guests: read.giftCount,
+      ...priceBits,
+      priceUnavailable: !price,
+      listed: Math.min(read.gifts.length, LISTED),
+      couple: couple().toBase58(),
+      fetchedAt: new Date().toISOString(),
+      cached: false,
+    };
+    cache = { at: now, data: body };
+    lastGood = body;
+    return Response.json(body);
+  } catch (e) {
+    // A throttled devnet must not turn into "Not loading": answer with the last
+    // good read, or with the balance alone if this instance has none.
+    let totalGrams = null;
+    try {
+      totalGrams = await withDeadline(coupleGrams(), 4000);
+    } catch (e2) { /* nothing readable right now */ }
+    const { status, body } = ledgerFallback({
+      lastGood,
+      totalGrams,
+      ...priceBits,
+      couple: couple().toBase58(),
+    });
+    return Response.json(body, { status });
+  }
 }

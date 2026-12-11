@@ -12,6 +12,6 @@ export async function POST(req) {
     const out = await ensureDemoGuest();
     return Response.json({ grams: out.grams, shared: true });
   } catch (e) {
-    return Response.json({ error: e.message }, { status: 500 });
+    return Response.json({ error: 'The demo could not get its test gold ready. Reload in a moment, or tell the couple.' }, { status: 500 });
   }
 }

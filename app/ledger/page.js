@@ -69,8 +69,13 @@ export default function Ledger() {
             </p>
             <p className="live">
               <span className="dot" aria-hidden="true" />
-              {data.stale ? 'last known state · the network is busy right now' : 'live'} · price by Coingecko API{data.priceFetchedAt ? `, fetched ${istTime(data.priceFetchedAt)} IST` : ''}
+              {data.stale ? 'last known state · devnet is busy right now, this will refresh itself' : 'live'} · price by Coingecko API{data.priceFetchedAt ? `, fetched ${istTime(data.priceFetchedAt)} IST` : ''}
             </p>
+            {data.degraded && (
+              <p className="note" style={{ marginTop: 8 }}>
+                The chain is slow to answer this second, so the totals below may be a moment behind.
+              </p>
+            )}
             <p className="wallet-line">
               couple&rsquo;s wallet {data.couple.slice(0, 8)}…{data.couple.slice(-4)} · balances read from Solana devnet
             </p>
@@ -79,7 +84,11 @@ export default function Ledger() {
       </section>
 
       <section className="card">
-        <p className="eyebrow">Who gave what</p>
+        <p className="eyebrow">
+          Who gave what{data && data.giftCount > data.gifts.length
+            ? ` · latest ${data.gifts.length} of ${data.giftCount}`
+            : ''}
+        </p>
         {!data && !error && <div className="skeleton sk-line" style={{ width: '80%' }} />}
         {data && data.gifts.length === 0 && (
           <p className="note" style={{ margin: 0 }}>No gifts yet. Be the first.</p>

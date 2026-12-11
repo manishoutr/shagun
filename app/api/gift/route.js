@@ -13,7 +13,7 @@ export const maxDuration = 60;
 // cheap call rather than a read of every recent transaction.
 async function findByRef(ref) {
   if (!ref) return null;
-  const sigs = await withConn((c) => c.getSignaturesForAddress(coupleAta(), { limit: 15 }));
+  const sigs = await withConn((c) => c.getSignaturesForAddress(coupleAta(), { limit: 50 }));
   const hit = sigs.find((s) => !s.err && typeof s.memo === 'string' && s.memo.includes(ref));
   return hit ? hit.signature : null;
 }
@@ -56,6 +56,7 @@ export async function POST(req) {
     const signature = await sendGift({ name, grams, ref });
     return Response.json({ signature, grams, name });
   } catch (e) {
-    return Response.json({ error: e.message }, { status: 500 });
+    // A guest cannot act on treasury or RPC wording; say what happened and what to do.
+    return Response.json({ error: 'The gift did not go through just now. Nothing was sent. Try again in a moment.' }, { status: 500 });
   }
 }
