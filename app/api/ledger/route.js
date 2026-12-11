@@ -1,5 +1,5 @@
 import { couple, coupleAta, mint, coupleGrams } from '../../../lib/solana.js';
-import { withConn, parsedTransactions } from '../../../lib/rpc.js';
+import { withConn } from '../../../lib/rpc.js';
 import { goldPrice } from '../../../lib/price.js';
 import { parseGifts } from '../../../lib/gift.js';
 
@@ -18,16 +18,20 @@ function withDeadline(promise, ms) {
 }
 
 async function readLedger() {
-  // The count is the number of transfers into the couple's account; the rows are
-  // the most recent few, read in one batch. Total grams is one balance read.
-  const sigs = await withConn((c) => c.getSignaturesForAddress(coupleAta(), { limit: 100 }));
+  // One signature list, then the most recent transfers read one at a time with a
+  // time budget: a throttled endpoint costs us rows, never the whole page.
+  const sigs = await withConn((c) => c.getSignaturesForAddress(coupleAta(), { limit: 25 }), { attempts: 2 });
   const good = sigs.filter((s) => !s.err);
-  const txs = await parsedTransactions(good.slice(0, LISTED).map((s) => s.signature));
   const gifts = [];
-  for (const tx of txs) {
-    for (const g of parseGifts([tx], { couple: couple().toBase58(), mint: mint().toBase58() })) {
-      gifts.push({ ...g, signature: tx?.transaction?.signatures?.[0] || g.signature });
-    }
+  const until = Date.now() + 6000;
+  for (const s of good.slice(0, LISTED)) {
+    if (Date.now() > until) break;
+    try {
+      const tx = await withConn((c) => c.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 }), { attempts: 2 });
+      for (const g of parseGifts([tx], { couple: couple().toBase58(), mint: mint().toBase58() })) {
+        gifts.push({ ...g, signature: s.signature });
+      }
+    } catch (e) { /* skip this row, keep the page */ }
   }
   return { gifts, giftCount: good.length };
 }
