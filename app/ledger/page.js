@@ -65,7 +65,7 @@ export default function Ledger() {
             <p className="worth">reference value <strong>{rupees(grams * perGram)}</strong> at today’s price</p>
             <p className="live">
               <span className="dot" aria-hidden="true" />
-              live · price by Coingecko API, fetched {data.priceFetchedAt ? istTime(data.priceFetchedAt) : '—'} IST
+              {data.stale ? 'last known state · the network is busy right now' : 'live'} · price by Coingecko API, fetched {data.priceFetchedAt ? istTime(data.priceFetchedAt) : '—'} IST
             </p>
             <p className="wallet-line">
               couple&rsquo;s wallet {data.couple.slice(0, 8)}…{data.couple.slice(-4)} · balances read from Solana devnet

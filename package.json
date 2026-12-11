@@ -4,7 +4,9 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
-    "start": "next start -p 3000"
+    "start": "next start -p 3000",
+    "test": "node --experimental-default-type=module --test test/unit.test.mjs",
+    "test:devnet": "RUN_DEVNET=1 node --experimental-default-type=module --test test/"
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.9",

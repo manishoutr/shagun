@@ -9,7 +9,7 @@ import * as spl from '@solana/spl-token';
 if (typeof globalThis !== 'undefined' && !globalThis.Buffer) globalThis.Buffer = Buffer;
 
 const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
-const WEIGHTS = [0.1, 0.5, 1];
+import { WEIGHTS, validateGrams } from '../lib/gift';
 const STORE = 'shagun:guest:v1';
 
 const rupees = (n) => '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n || 0));
@@ -72,6 +72,7 @@ export default function Invite() {
 
   async function send() {
     if (!cfg || !wallet || phase !== 'ready') return;
+    validateGrams(pick); // refuses anything that is not 0.1 g, 0.5 g or 1 g
     setError(null);
     setPhase('sending');
     try {

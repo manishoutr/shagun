@@ -1,46 +1,24 @@
-import { conn, COUPLE, COUPLE_ATA, MINT, coupleGrams } from '../../../lib/solana';
+import { COUPLE, COUPLE_ATA, MINT, coupleGrams } from '../../../lib/solana';
+import { withConn } from '../../../lib/rpc';
 import { goldPrice } from '../../../lib/price';
+import { parseGifts } from '../../../lib/gift';
 
 let cache = { at: 0, data: null };
+let lastGood = null; // served if a refresh fails, so a busy network never shows an error page
 
 async function readGifts(limit = 20) {
-  const sigs = await conn.getSignaturesForAddress(COUPLE_ATA, { limit });
+  const sigs = await withConn((c) => c.getSignaturesForAddress(COUPLE_ATA, { limit }));
   const out = [];
   for (const s of sigs) {
     if (s.err) continue;
     let tx;
     try {
-      tx = await conn.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
+      tx = await withConn((c) => c.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 }));
     } catch (e) { continue; }
     if (!tx) continue;
 
-    let memo = null;
-    for (const ix of tx.transaction.message.instructions) {
-      if (ix.program === 'spl-memo' && typeof ix.parsed === 'string') memo = ix.parsed;
-    }
-    if (!memo || !memo.startsWith('Shagun')) continue;
-
-    let delta = 0;
-    const pre = (tx.meta?.preTokenBalances || []).find(
-      (b) => b.owner === COUPLE.toBase58() && b.mint === MINT.toBase58()
-    );
-    const post = (tx.meta?.postTokenBalances || []).find(
-      (b) => b.owner === COUPLE.toBase58() && b.mint === MINT.toBase58()
-    );
-    if (post) {
-      const before = pre ? Number(pre.uiTokenAmount.uiAmountString) : 0;
-      const after = Number(post.uiTokenAmount.uiAmountString);
-      delta = after - before;
-    }
-    if (delta <= 0) continue;
-
-    const parts = memo.split('|').map((p) => p.trim());
-    out.push({
-      name: parts[1] || 'A guest',
-      grams: delta,
-      signature: s.signature,
-      at: s.blockTime ? new Date(s.blockTime * 1000).toISOString() : null,
-    });
+    const parsed = parseGifts([tx], { couple: COUPLE.toBase58(), mint: MINT.toBase58() });
+    for (const g of parsed) out.push({ ...g, signature: s.signature });
   }
   return out;
 }
@@ -62,8 +40,12 @@ export async function GET() {
       cached: false,
     };
     cache = { at: now, data: body };
+    lastGood = body;
     return Response.json(body);
   } catch (e) {
+    if (lastGood) {
+      return Response.json({ ...lastGood, stale: true, staleReason: 'the network is busy', fetchedAt: lastGood.fetchedAt });
+    }
     return Response.json({ error: e.message }, { status: 502 });
   }
 }

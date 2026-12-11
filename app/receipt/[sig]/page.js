@@ -1,4 +1,5 @@
-import { conn, COUPLE, MINT } from '../../../lib/solana';
+import { COUPLE, MINT } from '../../../lib/solana';
+import { withConn } from '../../../lib/rpc';
 import { goldPrice } from '../../../lib/price';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,7 @@ export default async function Receipt({ params }) {
   let tx = null;
   let error = null;
   try {
-    tx = await conn.getParsedTransaction(sig, { maxSupportedTransactionVersion: 0 });
+    tx = await withConn((c) => c.getParsedTransaction(sig, { maxSupportedTransactionVersion: 0 }));
     if (!tx) error = 'This transfer is not on devnet yet. Give it a second, then reload.';
   } catch (e) {
     error = 'Could not read that transaction from devnet just now. Reload in a moment.';

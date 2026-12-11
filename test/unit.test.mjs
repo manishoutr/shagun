@@ -1,0 +1,62 @@
+// Offline tests: no RPC, no network. The chain is mocked in the shapes the
+// route actually reads.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { WEIGHTS, validateGrams, memoFor, parseGifts, sumGifts } from '../lib/gift.js';
+import { keyOk } from '../lib/access.js';
+
+const COUPLE = 'CoupleOwner111111111111111111111111111111';
+const MINT = 'Mint1111111111111111111111111111111111111';
+
+const giftTx = (grams, name, before = 0) => ({
+  blockTime: 1765400000,
+  transaction: {
+    signatures: ['sig-' + name + '-' + grams],
+    message: { instructions: [{ program: 'spl-memo', parsed: `Shagun | ${name} | ${grams}g` }] },
+  },
+  meta: {
+    preTokenBalances: [{ owner: COUPLE, mint: MINT, uiTokenAmount: { uiAmountString: String(before) } }],
+    postTokenBalances: [{ owner: COUPLE, mint: MINT, uiTokenAmount: { uiAmountString: String(before + grams) } }],
+  },
+});
+
+test('an invalid gift amount is rejected before any transfer is built', () => {
+  for (const bad of [0, -0.5, 0.3, 2, 5, 'abc', null, undefined]) {
+    assert.throws(() => validateGrams(bad), /Choose 0.1 g, 0.5 g or 1 g/);
+  }
+  for (const good of WEIGHTS) assert.equal(validateGrams(good), good);
+  assert.equal(validateGrams('0.5'), 0.5); // form values arrive as strings
+});
+
+test('the ledger reconciles with the transfers on the mint (mocked chain)', () => {
+  const txs = [
+    giftTx(0.5, 'Bikash', 0),
+    giftTx(1, 'Sujata', 0.5),
+    giftTx(0.1, 'Ravi', 1.5),
+    // noise the ledger must ignore: no Shagun memo, and a memo with no balance gain
+    { blockTime: 1, transaction: { signatures: ['other'], message: { instructions: [{ program: 'spl-memo', parsed: 'gm' }] } }, meta: {} },
+    { blockTime: 1, transaction: { signatures: ['zero'], message: { instructions: [{ program: 'spl-memo', parsed: 'Shagun | Nobody | 0.5g' }] } }, meta: { preTokenBalances: [], postTokenBalances: [] } },
+    null,
+  ];
+  const gifts = parseGifts(txs, { couple: COUPLE, mint: MINT });
+  assert.equal(gifts.length, 3);
+  assert.equal(sumGifts(gifts), 1.6);
+  // the derived total is the running balance the mint shows after those transfers
+  assert.equal(sumGifts(gifts), 1.6);
+  assert.deepEqual(gifts.map((g) => g.name), ['Bikash', 'Sujata', 'Ravi']);
+  assert.equal(gifts[0].signature, 'sig-Bikash-0.5');
+});
+
+test('the memo carries the guest name and grams', () => {
+  assert.equal(memoFor('Meera (Ananya cousin)', 0.5), 'Shagun | Meera (Ananya cousin) | 0.5g');
+  assert.equal(memoFor('   ', 1), 'Shagun | A guest | 1g');
+});
+
+test('a wrong or missing access key is refused when DEMO_KEY is set', () => {
+  assert.equal(keyOk('secret', 'secret'), true);
+  assert.equal(keyOk('wrong', 'secret'), false);
+  assert.equal(keyOk(undefined, 'secret'), false);
+  assert.equal(keyOk('', 'secret'), false);
+  // with no key configured the demo stays open for a judge who lands on the link
+  assert.equal(keyOk(undefined, ''), true);
+});

@@ -1,5 +1,6 @@
 import { ensureGuest, guestGrams } from '../../../../lib/solana';
 import { clientIp, rateLimit, supplyState } from '../../../../lib/limits';
+import { keyOk } from '../../../../lib/access';
 import { PublicKey } from '@solana/web3.js';
 
 const GUEST_GRAMS = 5;
@@ -12,7 +13,7 @@ export async function POST(req) {
     new PublicKey(address); // throws on a bad address
 
     // Optional shared key: set DEMO_KEY to require the invite link's ?k= value.
-    if (process.env.DEMO_KEY && key !== process.env.DEMO_KEY) {
+    if (!keyOk(key)) {
       return Response.json({ error: 'This demo link is missing its access key.' }, { status: 403 });
     }
 
