@@ -34,7 +34,7 @@ couple's own wallet, and replaces the notebook with one live screen.
 | ![Invite](docs/invite.png) | ![Ledger](docs/ledger.png) | ![Receipt](docs/receipt.png) |
 
 The failure state is a real state, not an afterthought: the app says nothing was
-sent and offers a retry.
+sent and offers a retry. This is what a bare link with no access key shows.
 
 ![Failure state](docs/failure-state.png)
 
