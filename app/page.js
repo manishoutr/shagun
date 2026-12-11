@@ -2,35 +2,29 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Buffer } from 'buffer';
-import { Connection, Keypair, PublicKey, Transaction, TransactionInstruction } from '@solana/web3.js';
-import * as spl from '@solana/spl-token';
+import { WEIGHTS, validateGrams } from '../lib/gift.js';
 
-if (typeof globalThis !== 'undefined' && !globalThis.Buffer) globalThis.Buffer = Buffer;
-
-const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
-import { WEIGHTS, validateGrams } from '../lib/gift';
-const STORE = 'shagun:guest:v1';
+const PENDING = 'shagun:pending:v1';
 
 const rupees = (n) => '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n || 0));
 const istTime = (iso) =>
   new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+const key = () => new URLSearchParams(window.location.search).get('k') || undefined;
+const newRef = () =>
+  (globalThis.crypto?.randomUUID?.() || `ref-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`).replace(/[^a-z0-9-]/gi, '').toLowerCase();
 
 function friendly(e) {
   const raw = e?.message || '';
   const m = raw.toLowerCase();
-  if (m.includes('access key') || m.includes('visitors right now') || m.includes('set aside')) return raw;
-  if (m.includes('user rejected') || m.includes('rejected the request')) return 'The wallet did not sign the transfer. Nothing was sent.';
-  if (m.includes('insufficient')) return 'Your demo wallet is a little short on devnet SOL for the fee. Wait a moment and try again.';
+  if (m.includes('access key') || m.includes('visitors right now') || m.includes('set aside') || m.includes('choose 0.1')) return raw;
   if (m.includes('429') || m.includes('too many requests')) return 'Solana devnet is busy right now. Wait a few seconds and try again.';
-  if (m.includes('blockhash')) return 'The transfer took too long to sign. Try again.';
-  return 'Nothing was sent and no gold left your wallet.';
+  if (m.includes('blockhash')) return 'The transfer took too long to send. Try again.';
+  return 'Nothing was sent and no gold left the demo wallet.';
 }
 
 export default function Invite() {
   const router = useRouter();
   const [cfg, setCfg] = useState(null);
-  const [wallet, setWallet] = useState(null);
   const [grams, setGrams] = useState(null);
   const [pick, setPick] = useState(0.5);
   const [name, setName] = useState('');
@@ -46,18 +40,10 @@ export default function Invite() {
       if (c.error) throw new Error(c.error);
       setCfg(c);
 
-      const saved = window.localStorage.getItem(STORE);
-      const kp = saved ? Keypair.fromSecretKey(new Uint8Array(JSON.parse(saved))) : Keypair.generate();
-      if (!saved) window.localStorage.setItem(STORE, JSON.stringify(Array.from(kp.secretKey)));
-      setWallet(kp);
-
       const res = await fetch('/api/guest/init', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          address: kp.publicKey.toBase58(),
-          key: new URLSearchParams(window.location.search).get('k') || undefined,
-        }),
+        body: JSON.stringify({ key: key() }),
       }).then((r) => r.json());
       if (res.error) throw new Error(res.error);
       setGrams(res.grams);
@@ -71,39 +57,48 @@ export default function Invite() {
   useEffect(() => { prepare(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   async function send() {
-    if (!cfg || !wallet || phase !== 'ready') return;
+    if (!cfg || phase !== 'ready') return;
     validateGrams(pick); // refuses anything that is not 0.1 g, 0.5 g or 1 g
     setError(null);
     setPhase('sending');
+    const ref = newRef();
     try {
-      setStep('Signing your gift');
-      const conn = new Connection(cfg.rpc, 'confirmed');
-      const mint = new PublicKey(cfg.mint);
-      const coupleAta = new PublicKey(cfg.coupleAta);
-      const from = await spl.getAssociatedTokenAddress(mint, wallet.publicKey, false, spl.TOKEN_2022_PROGRAM_ID);
-
-      const tx = new Transaction().add(
-        new TransactionInstruction({
-          keys: [{ pubkey: wallet.publicKey, isSigner: true, isWritable: false }],
-          programId: MEMO_PROGRAM,
-          data: new TextEncoder().encode(`Shagun | ${name.trim() || 'A guest'} | ${pick}g`),
-        }),
-        spl.createTransferCheckedInstruction(
-          from, mint, coupleAta, wallet.publicKey, BigInt(Math.round(pick * 1e9)), 9, [], spl.TOKEN_2022_PROGRAM_ID
-        )
-      );
-      tx.feePayer = wallet.publicKey;
-      tx.recentBlockhash = (await conn.getLatestBlockhash('confirmed')).blockhash;
-      tx.sign(wallet);
-
+      window.localStorage.setItem(PENDING, JSON.stringify({ ref, name, grams: pick }));
+    } catch (e) { /* private mode: the retry check just cannot help */ }
+    try {
       setStep('Sending to the couple');
-      const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false });
-      await conn.confirmTransaction(sig, 'confirmed');
-      router.push(`/receipt/${sig}`);
+      const res = await fetch('/api/gift', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, grams: pick, key: key(), ref }),
+      }).then((r) => r.json());
+      if (res.error) throw new Error(res.error);
+      window.localStorage.removeItem(PENDING);
+      router.push(`/receipt/${res.signature}`);
     } catch (e) {
       setError(friendly(e));
       setPhase('ready');
     }
+  }
+
+  // A failed send may still have landed. Look the reference up before sending
+  // anything else, so a retry never gives twice.
+  async function retry() {
+    setPhase('sending');
+    setStep('Checking whether your gift went through');
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(PENDING) || 'null');
+      if (saved?.ref) {
+        const found = await fetch(`/api/gift?ref=${encodeURIComponent(saved.ref)}`).then((r) => r.json());
+        if (found?.signature) {
+          window.localStorage.removeItem(PENDING);
+          router.push(`/receipt/${found.signature}`);
+          return;
+        }
+      }
+    } catch (e) { /* fall through to a fresh send */ }
+    setPhase('ready');
+    send();
   }
 
   const perGram = cfg?.price?.perGramInr || 0;
@@ -134,7 +129,7 @@ export default function Invite() {
             <div className="skeleton" style={{ height: 74, borderRadius: 14 }} />
             <div className="skeleton sk-line" style={{ marginTop: 22, width: '45%' }} />
             <div className="skeleton" style={{ height: 46, borderRadius: 12, marginTop: 8 }} />
-            <p className="note" style={{ textAlign: 'center' }}>Preparing your demo wallet…</p>
+            <p className="note" style={{ textAlign: 'center' }}>Getting the demo gold ready…</p>
           </div>
         ) : (
           <>
@@ -158,6 +153,7 @@ export default function Invite() {
               id="guest-name"
               type="text"
               autoComplete="name"
+              maxLength={60}
               placeholder="Ananya's cousin from Cuttack"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -171,20 +167,20 @@ export default function Invite() {
               <div className="alert" role="alert">
                 <strong>That did not go through</strong>
                 {error}
-                <button className="link-btn" onClick={phase === 'error' ? prepare : send}>
-                  {phase === 'error' ? 'Try again' : 'Send it again'}
+                <button className="link-btn" onClick={phase === 'error' ? prepare : retry}>
+                  {phase === 'error' ? 'Try again' : 'Check and send again'}
                 </button>
               </div>
             )}
 
             <div className="stats">
               <div>
-                <span className="k">Your gold</span>
-                <span className="v">{grams === null ? '—' : grams.toFixed(3) + 'g'}</span>
-              </div>
-              <div>
                 <span className="k">Gold price</span>
                 <span className="v">{perGram ? rupees(perGram) + '/g' : '—'}</span>
+              </div>
+              <div>
+                <span className="k">Demo gold left</span>
+                <span className="v">{grams === null ? '—' : grams.toFixed(1) + 'g'}</span>
               </div>
               <div>
                 <span className="k">The couple</span>

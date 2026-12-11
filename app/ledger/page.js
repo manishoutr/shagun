@@ -23,12 +23,12 @@ export default function Ledger() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 8000);
+    const t = setInterval(load, 30000);
     return () => clearInterval(t);
   }, [load]);
 
   const grams = data?.totalGrams ?? 0;
-  const perGram = data?.perGramInr ?? 0;
+  const perGram = data?.perGramInr ?? null;
 
   return (
     <main className="shell">
@@ -60,12 +60,16 @@ export default function Ledger() {
         {data && (
           <>
             <p className="headline">
-              {grams.toFixed(3)}g<small>from {data.guests} {data.guests === 1 ? 'guest' : 'guests'}</small>
+              {grams.toFixed(3)}g<small>from {data.guests} {data.guests === 1 ? 'gift' : 'gifts'}</small>
             </p>
-            <p className="worth">reference value <strong>{rupees(grams * perGram)}</strong> at today’s price</p>
+            <p className="worth">
+              {perGram === null
+                ? <>reference value <strong>—</strong> · gold price unavailable right now</>
+                : <>reference value <strong>{rupees(grams * perGram)}</strong> at today’s price</>}
+            </p>
             <p className="live">
               <span className="dot" aria-hidden="true" />
-              {data.stale ? 'last known state · the network is busy right now' : 'live'} · price by Coingecko API, fetched {data.priceFetchedAt ? istTime(data.priceFetchedAt) : '—'} IST
+              {data.stale ? 'last known state · the network is busy right now' : 'live'} · price by Coingecko API{data.priceFetchedAt ? `, fetched ${istTime(data.priceFetchedAt)} IST` : ''}
             </p>
             <p className="wallet-line">
               couple&rsquo;s wallet {data.couple.slice(0, 8)}…{data.couple.slice(-4)} · balances read from Solana devnet
@@ -86,7 +90,7 @@ export default function Ledger() {
               <span className="who">{g.name}</span>
               <span className="what">{g.grams.toFixed(3)}g</span>
               <span className="meta">
-                <span>{rupees(g.grams * perGram)}</span>
+                <span>{perGram === null ? '—' : rupees(g.grams * perGram)}</span>
                 <a href={`/receipt/${g.signature}`}>receipt →</a>
               </span>
             </li>

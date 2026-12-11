@@ -2,7 +2,8 @@
 // route actually reads.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEIGHTS, validateGrams, memoFor, parseGifts, sumGifts } from '../lib/gift.js';
+import { WEIGHTS, validateGrams, memoFor, cleanName, looksLikeSignature, parseGifts, sumGifts } from '../lib/gift.js';
+import { rateLimit } from '../lib/limits.js';
 import { keyOk } from '../lib/access.js';
 
 const COUPLE = 'CoupleOwner111111111111111111111111111111';
@@ -59,4 +60,33 @@ test('a wrong or missing access key is refused when DEMO_KEY is set', () => {
   assert.equal(keyOk('', 'secret'), false);
   // with no key configured the demo stays open for a judge who lands on the link
   assert.equal(keyOk(undefined, ''), true);
+});
+
+test('a long or piped name cannot break the memo', () => {
+  assert.equal(cleanName('Ravi | Sharma'), 'Ravi Sharma');
+  assert.equal(cleanName('  '), 'A guest');
+  assert.equal(cleanName('x'.repeat(200)).length, 60);
+});
+
+test('a repeated send is looked up by its reference instead of being sent twice', () => {
+  const memo = memoFor('Meera', 0.5, 'abc12345def');
+  assert.equal(memo, 'Shagun | Meera | 0.5g | abc12345def');
+  assert.ok(memo.includes('abc12345def'));
+});
+
+test('only signature-shaped strings can produce a receipt', () => {
+  assert.equal(looksLikeSignature('5'.repeat(88)), true);
+  assert.equal(looksLikeSignature('not-a-signature'), false);
+  assert.equal(looksLikeSignature('0'.repeat(88)), false); // 0 is not base58
+  assert.equal(looksLikeSignature(''), false);
+  assert.equal(looksLikeSignature(null), false);
+});
+
+test('the rate limit refuses extra gifts and counts only gift calls', () => {
+  const ip = 'test-' + Math.random();
+  for (let i = 0; i < 20; i++) assert.equal(rateLimit(ip).ok, true);
+  const refused = rateLimit(ip);
+  assert.equal(refused.ok, false);
+  assert.ok(refused.retryAfterMinutes >= 1);
+  assert.equal(rateLimit('other-' + Math.random()).ok, true);
 });

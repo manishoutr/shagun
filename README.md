@@ -4,7 +4,11 @@ Gold-denominated wedding gifts, on Solana, priced by Coingecko.
 
 Built for the **Long Tail: Consumer Apps with Coingecko Data** track (Superteam x Coingecko x Solana).
 
-**Live:** https://shagun-one-gamma.vercel.app · **Demo note:** this runs on the Solana devnet test network with test gold, no real money.
+**Live:** https://shagun-one-gamma.vercel.app/?k=shagun-217e8f83 · **Demo note:** this runs on the Solana devnet test network with test gold, no real money.
+
+The demo link carries its access key (`?k=`). Open the bare domain and the app tells
+you the link is missing its key, which keeps crawlers and drive-by traffic out of a
+shared test wallet.
 
 ![Invitation](docs/invite.png)
 
@@ -60,13 +64,17 @@ moves with the market rather than being a snapshot.
 - Gold is a **Token-2022** mint (`Shagun Gold`, symbol `XAUg`) with 9 decimals, so
   1 gram = 1_000_000_000 base units. Token-2022 is used because the mint carries its
   own on-chain metadata: the token name and symbol live with the token.
-- Each guest gets a devnet wallet generated in the browser. `POST /api/guest/init`
-  funds it with a little SOL for fees and 5 grams of demo gold, so a guest can try
-  the flow without installing anything.
-- The gift itself is built and signed **in the browser**: a
-  `createTransferCheckedInstruction` from the guest's token account to the couple's,
-  plus a memo (`Shagun | <name> | <grams>g`) that carries the guest's name with the
-  transfer. The server never holds the guest's key.
+- Guests do not install or hold anything. One **shared demo wallet** holds 5 grams of
+  test gold and the devnet SOL for fees; `POST /api/guest/init` tops it up only when a
+  balance is short, so a page reload costs nothing.
+- The gift is a `createTransferCheckedInstruction` from that shared wallet to the
+  couple's token account, plus a memo (`Shagun | <name> | <grams>g`) that carries the
+  guest's name with the transfer. `POST /api/gift` builds, signs and sends it, then
+  returns the signature for the receipt. The key stays on the server, and it is a
+  devnet key for a wallet holding test gold.
+- A retry is safe. The page sends a reference with the gift; before sending anything
+  again it asks `GET /api/gift?ref=...` whether that reference already landed, and
+  shows the receipt instead of giving twice.
 - The ledger does not trust a database. `GET /api/ledger` calls
   `getSignaturesForAddress` on the couple's token account, parses each transaction,
   reads the memo and the token balance change, and derives the total. The chain is
@@ -98,10 +106,11 @@ See `.env.example`. Everything is server-side:
 | `SOLANA_RPC` | RPC endpoint, defaults to devnet |
 | `GOLD_MINT` | The Token-2022 gold mint |
 | `COUPLE_ADDRESS` / `COUPLE_ATA` | The couple's wallet and gold account |
-| `TREASURY_SECRET` | JSON secret key of the wallet that mints demo gold and funds guests |
-| `DEMO_KEY` | Optional. When set, the guest funding endpoint requires the invite link's `?k=` value |
-| `DEMO_MAX_GRAMS` | Total demo gold the mint may ever hold, default 250 g |
-| `DEMO_INITS_PER_IP` | Guest funding calls allowed per IP per hour, default 8 |
+| `TREASURY_SECRET` | JSON secret key of the wallet that mints demo gold and pays the demo wallet's fees |
+| `DEMO_GUEST_SECRET` | JSON secret key of the shared demo wallet that sends each guest's gift |
+| `DEMO_KEY` | Access key the invite link must carry (`?k=`). Set in production |
+| `DEMO_MAX_GRAMS` | Total demo gold the deployment may mint, default 2000 g |
+| `DEMO_GIFTS_PER_IP` | Gifts allowed per IP per hour, default 20 |
 
 ## What the token is, exactly
 
@@ -112,16 +121,20 @@ value computed from the Coingecko gold price, not an offer to buy or sell.
 
 ## Demo guard rails
 
-A public demo URL needs some brakes on the funding endpoint, without making the demo
-hard to try:
+A public demo URL needs some brakes, without making the demo hard to try:
 
-- **Per IP.** 8 guest fundings per hour from one address (`DEMO_INITS_PER_IP`).
-- **Per wallet.** A wallet is topped up to 5 g once; repeat calls add nothing.
-- **Total supply cap.** The mint may never hold more than `DEMO_MAX_GRAMS` (default
-  250 g). The check reads the mint's supply on-chain, so it survives restarts and
-  more than one instance.
-- **Optional access key.** Set `DEMO_KEY` and the invite link must carry `?k=...`.
-  The page passes it through automatically; a bare domain gets a plain message.
+- **Access key.** The invite link carries `?k=...` (`DEMO_KEY`). The page passes it
+  through to both endpoints; a bare domain gets a plain message instead of a gift form.
+- **Per IP.** 20 gifts per hour from one address (`DEMO_GIFTS_PER_IP`). Only gifts are
+  counted, so reloading the page or opening a receipt never uses up the allowance. The
+  counter lives in memory, so it is best effort: a cold start or a second instance
+  starts empty. The key and the gold budget are the real brakes.
+- **One shared wallet.** A gift costs only its network fee, so there is no per-guest
+  funding to ration, and the wallet is topped up to 5 g only when it runs low.
+- **Gold budget.** `DEMO_MAX_GRAMS` (default 2000 g) is checked against the mint's
+  supply before every mint, so restarts and extra instances cannot mint past it. It is
+  a budget, not a consensus rule: two top-ups landing in the same instant can overlap
+  by at most one 5 g top-up.
 
 ## Reading the chain when the public RPC throttles
 
@@ -135,18 +148,21 @@ does; it is read resilience only.
 ## Tests
 
 ```bash
-npm test            # offline, no network, four tests
+npm test            # offline, no network, eight tests
 npm run test:devnet # real devnet, four tests, skipped unless RUN_DEVNET=1
 ```
 
 Offline: an invalid amount is refused, the ledger reconciles against mocked
-transaction shapes, the memo carries name and grams, and a wrong or missing access
-key is refused when `DEMO_KEY` is set.
+transaction shapes, the memo carries name and grams, a wrong or missing access key is
+refused when `DEMO_KEY` is set, a piped or very long name cannot break the memo, a
+repeated send is found by its reference, only a signature-shaped string can produce a
+receipt, and the rate limit refuses extra gifts while leaving other addresses alone.
 
-Devnet: a gift transfer succeeds, a failing transfer leaves no half gift, double
-funding adds nothing, and the ledger reconciles against the real chain. The last
-one can fail on a 429 from the public endpoint; that is the network, not the
-logic, and it is why the app now retries and rotates endpoints.
+Devnet: the shared wallet is prepared once and stays prepared, a gift from it lands in
+the couple's gold, a transfer without the Shagun memo is not a receipt, and the ledger
+reconciles against the real chain. The chain tests can fail on a 429 from the public
+endpoint; that is the network, not the logic, and it is why every read retries with
+backoff.
 
 ## What is demo-only
 
