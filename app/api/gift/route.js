@@ -4,6 +4,7 @@ import { clientIp, rateLimit, supplyState } from '../../../lib/limits.js';
 import { keyOk } from '../../../lib/access.js';
 import { validateGrams, cleanName, parseGifts, memoFor } from '../../../lib/gift.js';
 import { mint } from '../../../lib/solana.js';
+import { goldPrice } from '../../../lib/price.js';
 
 export const maxDuration = 60;
 
@@ -53,7 +54,10 @@ export async function POST(req) {
       return Response.json({ error: 'The demo has given out all the test gold set aside for it. Nothing was sent.' }, { status: 503 });
     }
     await ensureDemoGuest();
-    const signature = await sendGift({ name, grams, ref });
+    // The price at the moment of the gift, so the receipt can show both numbers.
+    const price = await goldPrice().catch(() => null);
+    const inrAtGift = price?.perGramInr ? price.perGramInr * grams : null;
+    const signature = await sendGift({ name, grams, ref, inrAtGift });
     return Response.json({ signature, grams, name });
   } catch (e) {
     // A guest cannot act on treasury or RPC wording; say what happened and what to do.

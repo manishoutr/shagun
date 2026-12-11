@@ -167,3 +167,9 @@ input[type="text"]:focus { outline: 2px solid var(--gold-bright); outline-offset
 .kv div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
 .kv dt { color: var(--muted); flex: 0 0 auto; }
 .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; word-break: break-all; }
+
+/* the value at the time of the gift, beside the value today */
+.gift .meta .then {
+  font-style: normal;
+  opacity: 0.62;
+}

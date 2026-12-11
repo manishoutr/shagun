@@ -2,7 +2,7 @@
 // route actually reads.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WEIGHTS, validateGrams, memoFor, cleanName, looksLikeSignature, parseGifts, sumGifts } from '../lib/gift.js';
+import { WEIGHTS, validateGrams, memoFor, inrFromMemo, cleanName, looksLikeSignature, parseGifts, sumGifts } from '../lib/gift.js';
 import { rateLimit } from '../lib/limits.js';
 import { ledgerFallback } from '../lib/ledger-fallback.js';
 import { keyOk } from '../lib/access.js';
@@ -52,6 +52,25 @@ test('the ledger reconciles with the transfers on the mint (mocked chain)', () =
 test('the memo carries the guest name and grams', () => {
   assert.equal(memoFor('Meera (Ananya cousin)', 0.5), 'Shagun | Meera (Ananya cousin) | 0.5g');
   assert.equal(memoFor('   ', 1), 'Shagun | A guest | 1g');
+});
+
+test('the memo carries the value at the time of the gift', () => {
+  const memo = memoFor('Meera', 0.5, 'ref12345', 5485.4);
+  assert.equal(memo, 'Shagun | Meera | 0.5g | ref12345 | inr=5485');
+  assert.equal(inrFromMemo(memo), 5485);
+  assert.equal(inrFromMemo('Shagun | Meera | 0.5g'), null);
+  // and it survives the ledger parse
+  const tx = {
+    blockTime: 1765400000,
+    transaction: { signatures: ['s1'], message: { instructions: [{ program: 'spl-memo', parsed: memo }] } },
+    meta: {
+      preTokenBalances: [{ owner: COUPLE, mint: MINT, uiTokenAmount: { uiAmountString: '1' } }],
+      postTokenBalances: [{ owner: COUPLE, mint: MINT, uiTokenAmount: { uiAmountString: '1.5' } }],
+    },
+  };
+  const [g] = parseGifts([tx], { couple: COUPLE, mint: MINT });
+  assert.equal(g.inrAtGift, 5485);
+  assert.equal(g.grams, 0.5);
 });
 
 test('a wrong or missing access key is refused when DEMO_KEY is set', () => {

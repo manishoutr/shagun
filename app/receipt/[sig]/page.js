@@ -45,6 +45,12 @@ export default async function Receipt({ params }) {
           {gift.name} gave {gift.grams.toFixed(3)} grams to Ananya &amp; Rohan
           {perGram ? `, a reference value of about ${rupees(gift.grams * perGram)} at today's gold price.` : '.'}
         </p>
+        {gift.inrAtGift && (
+          <p className="worth" style={{ textAlign: 'center' }}>
+            worth <strong>{rupees(gift.inrAtGift)}</strong> when it was given
+            {perGram ? <> · <strong>{rupees(gift.grams * perGram)}</strong> at today&rsquo;s price</> : null}
+          </p>
+        )}
       </section>
 
       <section className="card">

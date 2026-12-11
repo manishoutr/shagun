@@ -111,6 +111,7 @@ See `.env.example`. Everything is server-side:
 | `DEMO_KEY` | Access key the invite link must carry (`?k=`). Set in production |
 | `DEMO_MAX_GRAMS` | Total demo gold the deployment may mint, default 2000 g |
 | `DEMO_GIFTS_PER_IP` | Gifts allowed per IP per hour, default 20 |
+| `TREASURY_RESERVE_SOL` | SOL the treasury will not spend on topping up the demo wallet, default 0.004 |
 
 ## What the token is, exactly
 
@@ -126,11 +127,14 @@ A public demo URL needs some brakes, without making the demo hard to try:
 - **Access key.** The invite link carries `?k=...` (`DEMO_KEY`). The page passes it
   through to both endpoints; a bare domain gets a plain message instead of a gift form.
 - **Per IP.** 20 gifts per hour from one address (`DEMO_GIFTS_PER_IP`). Only gifts are
-  counted, so reloading the page or opening a receipt never uses up the allowance. The
-  counter lives in memory, so it is best effort: a cold start or a second instance
-  starts empty. The key and the gold budget are the real brakes.
-- **One shared wallet.** A gift costs only its network fee, so there is no per-guest
-  funding to ration, and the wallet is topped up to 5 g only when it runs low.
+  counted, so reloading the page or opening a receipt never uses up the allowance. This
+  is a brake, not protection: the counter lives in memory, a cold start or a second
+  instance starts empty, and a venue's shared WiFi shares one allowance between every
+  guest. The key and the gold budget are the real brakes.
+- **One shared wallet.** A gift costs only its network fee (0.000005 SOL), so there is no
+  per-guest funding to ration. The wallet is topped up only when it runs low, and never
+  past `TREASURY_RESERVE_SOL` (default 0.004): an empty treasury would fail every gift,
+  so the top-up stops while it can still say so.
 - **Gold budget.** `DEMO_MAX_GRAMS` (default 2000 g) is checked against the mint's
   supply before every mint, so restarts and extra instances cannot mint past it. It is
   a budget, not a consensus rule: two top-ups landing in the same instant can overlap

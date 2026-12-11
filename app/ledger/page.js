@@ -99,7 +99,10 @@ export default function Ledger() {
               <span className="who">{g.name}</span>
               <span className="what">{g.grams.toFixed(3)}g</span>
               <span className="meta">
-                <span>{perGram === null ? '—' : rupees(g.grams * perGram)}</span>
+                <span>
+                  {perGram === null ? '—' : rupees(g.grams * perGram)}
+                  {g.inrAtGift ? <em className="then"> · {rupees(g.inrAtGift)} then</em> : null}
+                </span>
                 <a href={`/receipt/${g.signature}`}>receipt →</a>
               </span>
             </li>
