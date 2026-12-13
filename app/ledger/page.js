@@ -73,8 +73,8 @@ export default function Ledger() {
             </p>
             <p className="live">
               <span className="dot" aria-hidden="true" />
-              {data.stale ? 'last known state · devnet is busy right now, this will refresh itself' : 'live'} · price by{' '}
-              <a href="https://www.coingecko.com/en/coins/pax-gold" target="_blank" rel="noreferrer">Coingecko</a> API{data.priceFetchedAt ? `, fetched ${istTime(data.priceFetchedAt)} IST` : ''}
+              {data.stale ? 'last known state · devnet is busy right now, this will refresh itself' : 'live'} · price data by{' '}
+              <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Coingecko</a>{data.priceFetchedAt ? `, fetched ${istTime(data.priceFetchedAt)} IST` : ''}
             </p>
             {data.degraded && (
               <p className="note" style={{ marginTop: 8 }}>
@@ -119,7 +119,8 @@ export default function Ledger() {
 
       <p className="footer"><a href="/">← back to the invitation</a></p>
       <p className="note" style={{ textAlign: 'center' }}>
-        Demo on Solana&rsquo;s test network. Shagun gold is a demo token, not real gold. Reference value from the Coingecko gold price.
+        Demo on Solana&rsquo;s test network. Shagun gold is a demo token, not real gold. Price data by{' '}
+        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Coingecko</a>; the reference value is calculated at that gold price.
       </p>
     </main>
   );
